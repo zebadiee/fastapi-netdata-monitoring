@@ -1,0 +1,54 @@
+version: '3.8'
+
+services:
+  fastapi:
+    build: ./app
+    container_name: fastapi_app
+    ports:
+      - "8000:8000"
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
+
+  netdata:
+    image: netdata/netdata:latest
+    container_name: netdata_monitor
+    ports:
+      - "19999:19999"
+    networks:
+      - monitoring
+    environment:
+      # Netdata configuration via environment variables
+      - NETDATA_CLAIM_TOKEN=${NETDATA_CLAIM_TOKEN:-}
+      - NETDATA_CLAIM_URL=${NETDATA_CLAIM_URL:-}
+      - NETDATA_CLAIM_ROOMS=${NETDATA_CLAIM_ROOMS:-}
+    volumes:
+      # Mount the Netdata configuration
+      - ./netdata_config/go.d/prometheus.conf:/etc/netdata/go.d/prometheus.conf:ro
+      # Netdata persistent data
+      - netdata_config:/etc/netdata
+      - netdata_lib:/var/lib/netdata
+      - netdata_cache:/var/cache/netdata
+    cap_add:
+      - SYS_PTRACE
+    security_opt:
+      - apparmor:unconfined
+    restart: unless-stopped
+    depends_on:
+      fastapi:
+        condition: service_healthy
+
+networks:
+  monitoring:
+    driver: bridge
+
+volumes:
+  netdata_config:
+  netdata_lib:
+  netdata_cache:
